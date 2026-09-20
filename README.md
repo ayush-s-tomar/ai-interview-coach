@@ -22,7 +22,7 @@ A voice-based mock interview simulator that scores answers on relevance, clarity
 
 ## 📚 Contents
 
-[Why I Built This](#-why-i-built-this) · [Features](#-features) · [Architecture](#️-architecture) · [Tech Stack](#️-tech-stack) · [How It Works](#-how-it-works) · [Run Locally](#-run-locally) · [Env Vars](#-environment-variables) · [Structure](#-project-structure) · [Roadmap](#️-roadmap)
+[Why I Built This](#-why-i-built-this) · [Features](#-features) · [Architecture](#️-architecture) · [Tech Stack](#️-tech-stack) · [How It Works](#-how-it-works) · [Run Locally](#-run-locally) · [Env Vars](#-environment-variables) · [Structure](#-project-structure) · [Known Limitations](#️-known-limitations) · [Roadmap](#️-roadmap)
 
 ---
 
@@ -127,6 +127,14 @@ ai-interview-coach/
 
 ---
 
+## ⚠️ Known Limitations
+
+- **Whisper fallback trades accuracy for stability** — under memory pressure on the free-tier host, transcription silently drops to a lighter, less accurate Whisper model rather than failing; scoring quality on that request depends on how much the transcript degraded.
+- **Scoring has no independent second check** — a single Groq LLM call both transcribes-adjacent scoring and grades all four dimensions in one pass; there's no separate model or rubric-based check the way a real interview panel would cross-validate a score.
+- **No session persistence** — every practice session starts fresh, so there's no way yet to track improvement across attempts (see [Roadmap](#️-roadmap) — an interview history dashboard isn't built yet).
+
+---
+
 ## 🗺️ Roadmap
 
 - [ ] More roles (Product Manager, Data Engineer)
@@ -139,7 +147,7 @@ ai-interview-coach/
 ## 👤 Author
 
 **Ayush Singh Tomar** — AI/ML Developer
-[GitHub](https://github.com/ayush-s-tomar) · [Dev.to](https://dev.to/ayushsinghtomar)
+[GitHub](https://github.com/ayush-s-tomar) · [Dev.to](https://dev.to/ayushsinghtomar) · [Portfolio](https://ayush-s-tomar.vercel.app)
 
 ---
 
