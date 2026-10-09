@@ -1,5 +1,12 @@
 # 🎙️ AI Interview Coach
 
+<!-- TODO (verify before publishing): Groq shut down llama-3.3-70b-versatile on 2026-08-16. This README
+names it as the scoring model in the badge, Features, Architecture, Tech Stack and How It Works. If
+streamlit_app.py still calls that model ID, every answer's scoring step fails and the PDF report has
+nothing to show. Migrate to openai/gpt-oss-120b (Groq's named replacement), run one full
+record-score-download cycle on the live demo, then update the model name everywhere above. Note that
+gpt-oss models spend part of max_tokens on reasoning, so raise max_tokens or scoring can come back empty. -->
+
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.35-FF4B4B)
 ![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-F55036)
@@ -35,6 +42,7 @@ Every fresher faces the same problem — you can grind DSA and system design, bu
 ## ✨ Features
 
 - 🎯 **Role-based questions** — SDE, AI Engineer, Data Analyst
+- 🔊 **Spoken questions** — gTTS reads each question aloud, like a real interviewer
 - 🎤 **Voice recording** — answer verbally, right in the browser (or upload audio)
 - 🤖 **AI scoring** — Groq (LLaMA 3.3 70B) evaluates across 4 dimensions: Relevance · Clarity · Technical Accuracy · Confidence
 - 📄 **PDF report** — per-question breakdown with concrete improvement tips
@@ -61,7 +69,7 @@ Browser mic → Faster-Whisper (in-memory) → Groq LLaMA 3.3 70B → ReportLab 
 |---|---|---|
 | App | Streamlit | Single-file app, zero frontend/backend split, fast to ship |
 | Transcription | Faster-Whisper | 4x faster than OpenAI Whisper, runs on CPU |
-| AI Scoring | Groq API (LLaMA 3.3 70B) | Free tier, fast inference |
+| AI Scoring | Groq API (`llama-3.3-70b-versatile` — **shut down by Groq 2026-08-16, migration unconfirmed, see TODO at top**) | Free tier, fast inference |
 | Text-to-Speech | gTTS | Lightweight, no API key needed |
 | PDF Generation | ReportLab | Full control over report layout |
 | Deployment | Streamlit Community Cloud | Free tier, zero DevOps |
@@ -129,14 +137,16 @@ ai-interview-coach/
 
 ## ⚠️ Known Limitations
 
+- **Scoring may currently be broken.** The Groq model this app calls (`llama-3.3-70b-versatile`) was shut down on 2026-08-16, and the migration is unconfirmed as of this writing — see the TODO at the top of this file before relying on the live demo's scores or PDF reports.
 - **Whisper fallback trades accuracy for stability** — under memory pressure on the free-tier host, transcription silently drops to a lighter, less accurate Whisper model rather than failing; scoring quality on that request depends on how much the transcript degraded.
-- **Scoring has no independent second check** — a single Groq LLM call both transcribes-adjacent scoring and grades all four dimensions in one pass; there's no separate model or rubric-based check the way a real interview panel would cross-validate a score.
+- **Scoring has no independent second check** — a single Groq LLM call grades all four dimensions in one pass; there's no separate model or rubric-based check the way a real interview panel would cross-validate a score.
 - **No session persistence** — every practice session starts fresh, so there's no way yet to track improvement across attempts (see [Roadmap](#️-roadmap) — an interview history dashboard isn't built yet).
 
 ---
 
 ## 🗺️ Roadmap
 
+- [ ] Migrate scoring to `openai/gpt-oss-120b` and read the model ID from an environment variable, so the next Groq retirement is a config change, not a code change
 - [ ] More roles (Product Manager, Data Engineer)
 - [ ] Confidence detection via audio prosody analysis
 - [ ] Interview history dashboard
