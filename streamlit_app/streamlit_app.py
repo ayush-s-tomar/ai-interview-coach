@@ -266,6 +266,23 @@ def text_to_speech(text: str) -> bytes:
     return buf.read()
 
 
+def audio_file_suffix(audio_file) -> str:
+    suffix = os.path.splitext(getattr(audio_file, "name", ""))[1].lower()
+    if suffix in {".wav", ".mp3", ".m4a", ".webm"}:
+        return suffix
+
+    mime_type = getattr(audio_file, "type", "").lower()
+    return {
+        "audio/wav": ".wav",
+        "audio/x-wav": ".wav",
+        "audio/mpeg": ".mp3",
+        "audio/mp3": ".mp3",
+        "audio/mp4": ".m4a",
+        "audio/x-m4a": ".m4a",
+        "audio/webm": ".webm",
+    }.get(mime_type, ".wav")
+
+
 def transcribe_audio(audio_bytes: bytes, suffix: str = ".wav") -> str:
     model = get_whisper_model()
     tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
@@ -517,6 +534,7 @@ def init_state():
         "candidate_name": "Candidate",
         "questions": [],
         "current_index": 0,
+        "interview_id": 0,
         "answers": [],
         "scores": [],
         "last_audio_id": None,
@@ -567,6 +585,7 @@ if st.session_state.stage == "role_select":
         num_q = st.slider("Number of questions", 3, 8, 5)
 
     if st.button("Start Interview", type="primary"):
+        st.session_state.interview_id += 1
         st.session_state.role = role
         st.session_state.questions = get_questions(role, num_q)
         st.session_state.current_index = 0
@@ -601,14 +620,36 @@ elif st.session_state.stage == "interview":
             st.warning(f"Could not generate question audio: {e}")
 
     st.markdown("**Record or upload your answer:**")
-    mic_audio = st.audio_input("Record your answer")
-    uploaded_audio = st.file_uploader("...or upload an audio file", type=["wav", "mp3", "m4a", "webm"])
+    audio_widget_id = f"{st.session_state.interview_id}_{idx}"
+    mic_audio = st.audio_input(
+        "Record your answer",
+        key=f"answer_recording_{audio_widget_id}",
+    )
+    uploaded_audio = st.file_uploader(
+        "...or upload an audio file",
+        type=["wav", "mp3", "m4a", "webm"],
+        key=f"answer_upload_{audio_widget_id}",
+    )
 
-    answer_audio = mic_audio or uploaded_audio
+    if uploaded_audio is not None:
+        answer_audio = uploaded_audio
+        audio_source = "uploaded file"
+        audio_name = uploaded_audio.name
+    elif mic_audio is not None:
+        answer_audio = mic_audio
+        audio_source = "microphone recording"
+        audio_name = getattr(mic_audio, "name", None) or f"recording_q{idx + 1}.wav"
+    else:
+        answer_audio = None
 
     if answer_audio is not None:
         preview_bytes = answer_audio.getvalue()
-        st.caption(f"Captured {len(preview_bytes) / 1024:.1f} KB — play it back to confirm your voice is there:")
+        audio_suffix = audio_file_suffix(answer_audio)
+        st.caption(
+            f"Using {audio_source}: `{audio_name}` "
+            f"({len(preview_bytes) / 1024:.1f} KB)."
+        )
+        st.caption("Play it back to confirm your audio is there:")
         st.audio(preview_bytes)
         if len(preview_bytes) < 8000:
             st.warning(
@@ -624,8 +665,7 @@ elif st.session_state.stage == "interview":
 
     if submit and answer_audio is not None:
         with st.spinner("Transcribing your answer..."):
-            audio_bytes = answer_audio.getvalue() if hasattr(answer_audio, "getvalue") else answer_audio.read()
-            transcript = transcribe_audio(audio_bytes)
+            transcript = transcribe_audio(preview_bytes, suffix=audio_suffix)
 
         if not transcript:
             st.error(
