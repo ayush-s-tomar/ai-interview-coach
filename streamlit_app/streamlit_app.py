@@ -7,12 +7,14 @@ Flow: pick role -> hear question (gTTS) -> record/upload answer ->
 Faster-Whisper transcribes -> Groq GPT-OSS scores -> PDF report at the end.
 """
 
+import html
 import io
 import json
 import os
 import random
 import tempfile
 from datetime import datetime
+from xml.sax.saxutils import escape
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -414,8 +416,8 @@ def generate_report(session_data: dict) -> bytes:
     answered_scores = [response[3] for response in answered_responses]
 
     elements.append(Paragraph("AI Interview Coach", title_style))
-    elements.append(Paragraph(f"Performance Report — {role} | {date_str}", subtitle_style))
-    elements.append(Paragraph(f"Candidate: <b>{candidate}</b>", body_style))
+    elements.append(Paragraph(f"Performance Report — {escape(role)} | {date_str}", subtitle_style))
+    elements.append(Paragraph(f"Candidate: <b>{escape(candidate)}</b>", body_style))
     elements.append(Paragraph(
         f"Questions answered: {len(answered_responses)} | Skipped: {skipped_count}",
         body_style,
@@ -468,12 +470,13 @@ def generate_report(session_data: dict) -> bytes:
     elements.append(Paragraph("Question-by-Question Breakdown", heading_style))
     for i, (q, a, s) in enumerate(zip(questions, answers, scores_list), 1):
         block = []
-        block.append(Paragraph(f"<b>Q{i}:</b> {q}", body_style))
+        block.append(Paragraph(f"<b>Q{i}:</b> {escape(q)}", body_style))
         block.append(Spacer(1, 3))
         if a == SKIPPED_ANSWER:
             block.append(Paragraph("<i>Status:</i> Skipped (not included in scores).", tip_style))
         else:
             ans_text = a if len(a) <= 300 else a[:300] + "..."
+            ans_text = escape(ans_text)
             block.append(Paragraph(f"<i>Answer:</i> {ans_text}", tip_style))
             block.append(Spacer(1, 4))
 
@@ -495,14 +498,14 @@ def generate_report(session_data: dict) -> bytes:
             ]))
             block.append(mini_t)
             block.append(Spacer(1, 4))
-            block.append(Paragraph(f"<b>Feedback:</b> {s.get('feedback','')}", body_style))
+            block.append(Paragraph(f"<b>Feedback:</b> {escape(s.get('feedback', ''))}", body_style))
             block.append(Spacer(1, 3))
 
             tips = s.get("improvement_tips", [])
             if tips:
                 block.append(Paragraph("<b>Improvement Tips:</b>", body_style))
                 for tip in tips:
-                    block.append(Paragraph(f"• {tip}", tip_style))
+                    block.append(Paragraph(f"• {escape(tip)}", tip_style))
 
         block.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#dddddd"),
                                  spaceAfter=8, spaceBefore=8))
@@ -691,7 +694,7 @@ elif st.session_state.stage == "interview":
             st.markdown(f"""
             <div class="coach-card" style="border-left: 3px solid var(--teal);">
                 <span class="q-badge" style="background:rgba(53,208,186,0.12); color:var(--teal);">TRANSCRIPT</span>
-                <div style="color:var(--text); line-height:1.6;">{transcript}</div>
+                <div style="color:var(--text); line-height:1.6;">{html.escape(transcript)}</div>
             </div>
             """, unsafe_allow_html=True)
             with st.spinner("Scoring your answer with AI..."):
