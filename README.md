@@ -92,7 +92,7 @@ pip install -r requirements.txt
 
 # Add your Groq API key
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
-# Edit .streamlit/secrets.toml and add GROQ_API_KEY=gsk_...
+# Edit .streamlit/secrets.toml and add GROQ_API_KEY = "gsk_..."
 
 # Run the app
 streamlit run streamlit_app.py
