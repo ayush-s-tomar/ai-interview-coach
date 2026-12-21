@@ -4,7 +4,7 @@ Single-file rebuild of the original FastAPI + React app, for deployment on
 Streamlit Community Cloud (Render backend was suspended).
 
 Flow: pick role -> hear question (gTTS) -> record/upload answer ->
-Faster-Whisper transcribes -> Groq LLaMA 3.3 scores -> PDF report at the end.
+Faster-Whisper transcribes -> Groq GPT-OSS scores -> PDF report at the end.
 """
 
 import io
@@ -25,6 +25,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import HRFlowable, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from streamlit.errors import StreamlitSecretNotFoundError
 
 load_dotenv()
 
@@ -33,6 +34,13 @@ load_dotenv()
 # ──────────────────────────────────────────────────────────────────────────
 
 st.set_page_config(page_title="AI Interview Coach", page_icon="🎙️", layout="centered")
+
+
+def get_secret(name: str):
+    try:
+        return st.secrets.get(name)
+    except StreamlitSecretNotFoundError:
+        return None
 
 
 def inject_css():
@@ -154,7 +162,12 @@ def render_score_bar(label: str, value: float, color: str = "var(--coral)"):
 
 inject_css()
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY") or st.secrets.get("GROQ_API_KEY", None)
+GROQ_API_KEY = os.getenv("GROQ_API_KEY") or get_secret("GROQ_API_KEY")
+GROQ_MODEL = (
+    os.getenv("GROQ_MODEL")
+    or get_secret("GROQ_MODEL")
+    or "openai/gpt-oss-120b"
+)
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL", "base")
 
 if not GROQ_API_KEY:
@@ -214,7 +227,6 @@ Return ONLY a valid JSON object with this exact structure:
   "clarity": <float 0-10>,
   "technical_accuracy": <float 0-10>,
   "confidence": <float 0-10>,
-  "overall": <average of above>,
   "feedback": "<2-3 sentence overall feedback>",
   "keywords_matched": ["<key term 1>", "<key term 2>"],
   "improvement_tips": ["<tip 1>", "<tip 2>", "<tip 3>"]
@@ -256,10 +268,12 @@ def text_to_speech(text: str) -> bytes:
 
 def transcribe_audio(audio_bytes: bytes, suffix: str = ".wav") -> str:
     model = get_whisper_model()
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(audio_bytes)
-        tmp_path = tmp.name
+    tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+    tmp_path = tmp.name
     try:
+        with tmp:
+            tmp.write(audio_bytes)
+
         segments, _info = model.transcribe(
             tmp_path,
             beam_size=5,
@@ -276,19 +290,43 @@ def transcribe_audio(audio_bytes: bytes, suffix: str = ".wav") -> str:
 def score_answer(role: str, question: str, answer: str) -> dict:
     prompt = SCORING_PROMPT.format(role=role, question=question, answer=answer)
     response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model=GROQ_MODEL,
         messages=[{"role": "user", "content": prompt}],
+        response_format={"type": "json_object"},
         temperature=0.2,
-        max_tokens=600,
+        max_tokens=2048,
     )
-    raw = response.choices[0].message.content.strip()
-    if raw.startswith("```"):
-        raw = raw.split("```")[1]
-        if raw.startswith("json"):
-            raw = raw[4:]
-    result = json.loads(raw.strip())
+    if not response.choices:
+        raise ValueError("The scoring model returned no response. Please retry.")
+
+    content = response.choices[0].message.content
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("The scoring model returned an empty response. Please retry.")
+
+    try:
+        result = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            "The scoring model returned invalid JSON. Please retry."
+        ) from exc
+
+    if not isinstance(result, dict):
+        raise ValueError("The scoring model response must be a JSON object.")
+
     dims = ["relevance", "clarity", "technical_accuracy", "confidence"]
-    result["overall"] = round(sum(result[d] for d in dims) / 4, 2)
+    for dimension in dims:
+        score = result.get(dimension)
+        if (
+            isinstance(score, bool)
+            or not isinstance(score, (int, float))
+            or not 0 <= score <= 10
+        ):
+            raise ValueError(
+                f"The scoring model returned an invalid {dimension} score; "
+                "expected a number from 0 to 10."
+            )
+
+    result["overall"] = round(sum(result[dimension] for dimension in dims) / 4, 2)
     return result
 
 
@@ -571,7 +609,7 @@ elif st.session_state.stage == "interview":
                 try:
                     score = score_answer(st.session_state.role, question, transcript)
                 except Exception as e:
-                    st.error(f"Scoring failed: {e}")
+                    st.error(f"Scoring failed; no score was saved. {e}")
                     score = None
 
             if score:
