@@ -24,7 +24,7 @@ jobs:
         run: ruff check streamlit_app tests --output-format=github
 
       - name: Run tests
-        run: pytest -q
+        run: python -m pytest -q
 
       - name: Check Python syntax
         run: python -m py_compile streamlit_app/streamlit_app.py streamlit_app/scoring.py streamlit_app/report.py tests/test_scoring.py tests/test_report.py
