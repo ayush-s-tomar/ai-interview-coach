@@ -20,7 +20,7 @@ A voice-based mock interview simulator that scores answers on relevance, clarity
 
 ## 📚 Contents
 
-[Why I Built This](#-why-i-built-this) · [Features](#-features) · [Architecture](#️-architecture) · [Tech Stack](#️-tech-stack) · [How It Works](#-how-it-works) · [Run Locally](#-run-locally) · [Env Vars](#-environment-variables) · [Structure](#-project-structure) · [Known Limitations](#️-known-limitations) · [Roadmap](#️-roadmap)
+[Why I Built This](#-why-i-built-this) · [Features](#-features) · [Architecture](#️-architecture) · [Tech Stack](#️-tech-stack) · [How It Works](#-how-it-works) · [Run Locally](#-run-locally) · [Tests](#-tests) · [Env Vars](#-environment-variables) · [Structure](#-project-structure) · [Known Limitations](#️-known-limitations) · [Roadmap](#️-roadmap)
 
 ---
 
@@ -37,8 +37,8 @@ Every fresher faces the same problem — you can grind DSA and system design, bu
 - 🎤 **Voice recording** — answer verbally, right in the browser (or upload audio)
 - 🤖 **AI scoring** — Groq (OpenAI GPT-OSS 120B) evaluates across 4 dimensions: Relevance · Clarity · Technical Accuracy · Confidence (judged from transcript wording, not voice or tone)
 - 📄 **PDF report** — per-question breakdown with concrete improvement tips
-- ⚡ **Fast transcription** — Faster-Whisper, with automatic fallback to a lighter model under memory pressure
-- 🔒 **Privacy-first** — audio is written to a temporary file for transcription and deleted afterward; PDF reports are generated in memory
+- ⚡ **Fast transcription** — Faster-Whisper, with automatic fallback to a lighter model if the configured one fails to load
+- 🔒 **Privacy-conscious** — audio is written to a temporary file for transcription and deleted afterward; the transcript is sent to Groq for scoring; PDF reports are generated in memory
 
 ---
 
@@ -59,7 +59,7 @@ Browser mic → Faster-Whisper (temporary audio file) → Groq GPT-OSS 120B → 
 | Layer | Technology | Why |
 |---|---|---|
 | App | Streamlit | Lightweight UI and orchestration, with separate scoring and report modules |
-| Transcription | Faster-Whisper | 4x faster than OpenAI Whisper, runs on CPU |
+| Transcription | Faster-Whisper | Up to 4x faster than OpenAI Whisper, runs on CPU |
 | AI Scoring | Groq API (`openai/gpt-oss-120b`, configurable with `GROQ_MODEL`) | Fast inference |
 | Text-to-Speech | gTTS | Lightweight, no API key needed |
 | PDF Generation | ReportLab | Full control over report layout |
@@ -104,6 +104,19 @@ For Streamlit Community Cloud, select Python 3.12 in **Advanced settings** to ma
 
 ---
 
+## 🧪 Tests
+
+From the repository root:
+
+```bash
+pip install -r streamlit_app/requirements.txt pytest
+python -m pytest -q
+```
+
+The tests use a fake Groq client, so no API key is needed. CI runs them along with Ruff and a syntax check.
+
+---
+
 ## 🔑 Environment Variables
 
 | Variable | Description |
@@ -124,12 +137,12 @@ ai-interview-coach/
 │   └── workflows/
 │       └── ci.yml
 ├── streamlit_app/
-    ├── streamlit_app.py        # UI, transcription, and session orchestration
-    ├── scoring.py              # Groq scoring request and score validation
-    ├── report.py               # PDF generation, response splitting, and report text helpers
-    ├── requirements.txt
-    └── .streamlit/
-        └── secrets.toml.example
+│   ├── streamlit_app.py        # UI, transcription, and session orchestration
+│   ├── scoring.py              # Groq scoring request and score validation
+│   ├── report.py               # PDF generation, response splitting, and report text helpers
+│   ├── requirements.txt
+│   └── .streamlit/
+│       └── secrets.toml.example
 └── tests/
     ├── test_report.py
     └── test_scoring.py
@@ -139,7 +152,7 @@ ai-interview-coach/
 
 ## ⚠️ Known Limitations
 
-- **Whisper fallback trades accuracy for stability** — under memory pressure on the free-tier host, transcription silently drops to a lighter, less accurate Whisper model rather than failing; scoring quality on that request depends on how much the transcript degraded.
+- **Whisper fallback trades accuracy for stability** — if the configured model fails to load (for example, under memory pressure on the free-tier host), the app shows a warning and uses the lighter `tiny` model; scoring quality depends on how much the transcript degrades.
 - **Scoring has no independent second check** — a single Groq LLM call grades all four dimensions in one pass; there's no separate model or rubric-based check the way a real interview panel would cross-validate a score.
 - **No session persistence** — every practice session starts fresh, so there's no way yet to track improvement across attempts (see [Roadmap](#️-roadmap) — an interview history dashboard isn't built yet).
 
