@@ -440,7 +440,7 @@ def generate_report(session_data: dict) -> bytes:
 
     def score_bar(score):
         filled = int(score)
-        return "█" * filled + "░" * (10 - filled) + f"  {score}/10"
+        return "#" * filled + "-" * (10 - filled)
 
     summary_data = [["Dimension", "Score", "Visual"]]
     if answered_scores:
