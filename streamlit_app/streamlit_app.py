@@ -169,6 +169,19 @@ GROQ_MODEL = (
     or "openai/gpt-oss-120b"
 )
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL", "base")
+WHISPER_INITIAL_PROMPT = (
+    "Technical interview vocabulary: SDE, software engineering, data structures, "
+    "algorithms, Big O, time complexity, binary search, hash map, linked list, "
+    "stack, queue, tree, graph, recursion, dynamic programming, API, REST, HTTP, "
+    "SQL, database, schema, index, transaction, Python, Java, JavaScript, Git, "
+    "Docker, Kubernetes, concurrency, cache, system design, machine learning, "
+    "deep learning, neural network, transformer, large language model, LLM, RAG, "
+    "embedding, vector database, tokenization, fine-tuning, inference, supervised "
+    "learning, unsupervised learning, reinforcement learning, gradient descent, "
+    "backpropagation, Adam, Adam optimizer, precision, recall, F1 score, "
+    "overfitting, underfitting, cross-validation, feature engineering, dataset, "
+    "pandas, NumPy, ETL, regression, classification, batch."
+)
 
 if not GROQ_API_KEY:
     st.error("GROQ_API_KEY is missing. Add it to `.env` locally or to Streamlit Cloud → Settings → Secrets.")
@@ -298,6 +311,7 @@ def transcribe_audio(audio_bytes: bytes, suffix: str = ".wav") -> str:
             vad_filter=True,
             vad_parameters=dict(min_silence_duration_ms=500),
             condition_on_previous_text=False,
+            initial_prompt=WHISPER_INITIAL_PROMPT,
         )
         return " ".join(seg.text.strip() for seg in segments).strip()
     finally:
@@ -761,7 +775,7 @@ elif st.session_state.stage == "summary":
                 render_score_bar("Relevance", s['relevance'], "var(--coral)")
                 render_score_bar("Clarity", s['clarity'], "var(--teal)")
                 render_score_bar("Technical Accuracy", s['technical_accuracy'], "var(--amber)")
-                render_score_bar("Confidence", s['confidence'], "var(--coral')")
+                render_score_bar("Confidence", s['confidence'], "var(--coral)")
                 st.write(f"**Feedback:** {s.get('feedback', '')}")
                 tips = s.get("improvement_tips", [])
                 if tips:
