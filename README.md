@@ -10,7 +10,7 @@
 
 **Speak your answer. Get scored like a real interviewer would. Walk away with a PDF that says exactly where you lost points.**
 
-A voice-based mock interview simulator that scores answers on relevance, clarity, technical accuracy, and confidence — then generates a personalized feedback report. Audio is temporarily written to disk for transcription and deleted afterward; reports are generated in memory.
+A voice-based mock interview simulator that scores answers on relevance, clarity, technical accuracy, and confidence — then generates a personalized feedback report. Confidence is judged from the transcript's wording, not from voice or tone. Audio is temporarily written to disk for transcription and deleted afterward; reports are generated in memory.
 
 🔗 **[Live Demo](https://mockinterview-ai.streamlit.app/)**
 
@@ -35,7 +35,7 @@ Every fresher faces the same problem — you can grind DSA and system design, bu
 - 🎯 **Role-based questions** — SDE, AI Engineer, Data Analyst
 - 🔊 **Spoken questions** — gTTS reads each question aloud, like a real interviewer
 - 🎤 **Voice recording** — answer verbally, right in the browser (or upload audio)
-- 🤖 **AI scoring** — Groq (OpenAI GPT-OSS 120B) evaluates across 4 dimensions: Relevance · Clarity · Technical Accuracy · Confidence
+- 🤖 **AI scoring** — Groq (OpenAI GPT-OSS 120B) evaluates across 4 dimensions: Relevance · Clarity · Technical Accuracy · Confidence (judged from transcript wording, not voice or tone)
 - 📄 **PDF report** — per-question breakdown with concrete improvement tips
 - ⚡ **Fast transcription** — Faster-Whisper, with automatic fallback to a lighter model under memory pressure
 - 🔒 **Privacy-first** — audio is written to a temporary file for transcription and deleted afterward; PDF reports are generated in memory
@@ -44,13 +44,13 @@ Every fresher faces the same problem — you can grind DSA and system design, bu
 
 ## 🏗️ Architecture
 
-Single-file Streamlit app — no separate backend, no database. Audio is captured client-side and briefly written to a temporary file for Faster-Whisper transcription; that file is deleted when transcription finishes. Answers are scored by a single Groq LLM call, and the PDF is rendered in memory for download.
+Streamlit app with separate scoring and PDF-report modules — no separate backend or database. Audio is captured client-side and briefly written to a temporary file for Faster-Whisper transcription; that file is deleted when transcription finishes. Answers are scored by a single Groq LLM call, and the PDF is rendered in memory for download.
 
 ```
 Browser mic → Faster-Whisper (temporary audio file) → Groq GPT-OSS 120B → ReportLab PDF (in-memory)
 ```
 
-**Design trade-off:** kept the whole app in one file on purpose — no client/server split — so it deploys free on Streamlit Cloud with zero DevOps and stays easy to fork.
+**Design trade-off:** the UI remains a single Streamlit entry point, while scoring and report generation are separate modules so they can be tested independently. There is no client/server split, which keeps deployment on Streamlit Cloud simple.
 
 ---
 
@@ -58,7 +58,7 @@ Browser mic → Faster-Whisper (temporary audio file) → Groq GPT-OSS 120B → 
 
 | Layer | Technology | Why |
 |---|---|---|
-| App | Streamlit | Single-file app, zero frontend/backend split, fast to ship |
+| App | Streamlit | Lightweight UI and orchestration, with separate scoring and report modules |
 | Transcription | Faster-Whisper | 4x faster than OpenAI Whisper, runs on CPU |
 | AI Scoring | Groq API (`openai/gpt-oss-120b`, configurable with `GROQ_MODEL`) | Fast inference |
 | Text-to-Speech | gTTS | Lightweight, no API key needed |
@@ -74,7 +74,7 @@ Browser mic → Faster-Whisper (temporary audio file) → Groq GPT-OSS 120B → 
 2. Hear question  →  gTTS speaks the question aloud
 3. Record answer  →  Browser mic captures audio (or upload a file)
 4. Transcribe     →  Faster-Whisper converts speech to text
-5. Score          →  Groq GPT-OSS 120B scores on 4 dimensions
+5. Score          →  Groq GPT-OSS 120B scores on 4 dimensions (confidence from transcript wording, not voice or tone)
 6. Download       →  ReportLab generates a personalized PDF report
 ```
 
@@ -120,11 +120,19 @@ On Streamlit Cloud, set these under **Settings → Secrets** instead of a local 
 
 ```
 ai-interview-coach/
-└── streamlit_app/
-    ├── streamlit_app.py        # Full app: UI, scoring, transcription, PDF report
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── streamlit_app/
+    ├── streamlit_app.py        # UI, transcription, and session orchestration
+    ├── scoring.py              # Groq scoring request and score validation
+    ├── report.py               # PDF generation, response splitting, and report text helpers
     ├── requirements.txt
     └── .streamlit/
         └── secrets.toml.example
+└── tests/
+    ├── test_report.py
+    └── test_scoring.py
 ```
 
 ---

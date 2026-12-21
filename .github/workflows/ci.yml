@@ -17,11 +17,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install ruff
-        run: pip install ruff
+      - name: Install dependencies
+        run: pip install -r streamlit_app/requirements.txt pytest ruff
 
       - name: Run ruff
-        run: ruff check streamlit_app --output-format=github
+        run: ruff check streamlit_app tests --output-format=github
+
+      - name: Run tests
+        run: python -m pytest -q
 
       - name: Check Python syntax
-        run: python -m py_compile streamlit_app/streamlit_app.py
+        run: python -m py_compile streamlit_app/streamlit_app.py streamlit_app/scoring.py streamlit_app/report.py tests/test_scoring.py tests/test_report.py
