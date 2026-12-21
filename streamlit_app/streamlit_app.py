@@ -334,6 +334,22 @@ def score_answer(role: str, question: str, answer: str) -> dict:
 # PDF report (unchanged from ReportLab service)
 # ──────────────────────────────────────────────────────────────────────────
 
+SKIPPED_ANSWER = "(skipped)"
+
+
+def split_session_responses(questions, answers, scores):
+    answered = []
+    skipped_count = 0
+    for index, (question, answer, score) in enumerate(
+        zip(questions, answers, scores), 1
+    ):
+        if answer == SKIPPED_ANSWER:
+            skipped_count += 1
+        else:
+            answered.append((index, question, answer, score))
+    return answered, skipped_count
+
+
 def generate_report(session_data: dict) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -361,22 +377,31 @@ def generate_report(session_data: dict) -> bytes:
     scores_list = session_data.get("scores", [])
     questions = session_data.get("questions", [])
     answers = session_data.get("answers", [])
+    answered_responses, skipped_count = split_session_responses(
+        questions, answers, scores_list
+    )
+    answered_scores = [response[3] for response in answered_responses]
 
     elements.append(Paragraph("AI Interview Coach", title_style))
     elements.append(Paragraph(f"Performance Report — {role} | {date_str}", subtitle_style))
     elements.append(Paragraph(f"Candidate: <b>{candidate}</b>", body_style))
+    elements.append(Paragraph(
+        f"Questions answered: {len(answered_responses)} | Skipped: {skipped_count}",
+        body_style,
+    ))
     elements.append(HRFlowable(width="100%", thickness=2, color=colors.HexColor("#2d2d72"), spaceAfter=12))
 
-    avg_scores = {"Relevance": 0, "Clarity": 0, "Technical Accuracy": 0, "Confidence": 0, "Overall": 0}
-    if scores_list:
-        for s in scores_list:
-            avg_scores["Relevance"] += s.get("relevance", 0)
-            avg_scores["Clarity"] += s.get("clarity", 0)
-            avg_scores["Technical Accuracy"] += s.get("technical_accuracy", 0)
-            avg_scores["Confidence"] += s.get("confidence", 0)
-            avg_scores["Overall"] += s.get("overall", 0)
-        n = len(scores_list)
-        avg_scores = {k: round(v / n, 1) for k, v in avg_scores.items()}
+    score_dimensions = {
+        "Relevance": "relevance",
+        "Clarity": "clarity",
+        "Technical Accuracy": "technical_accuracy",
+        "Confidence": "confidence",
+        "Overall": "overall",
+    }
+    avg_scores = {
+        label: round(sum(s.get(key, 0) for s in answered_scores) / len(answered_scores), 1)
+        for label, key in score_dimensions.items()
+    } if answered_scores else {}
 
     elements.append(Paragraph("Overall Performance", heading_style))
 
@@ -385,8 +410,12 @@ def generate_report(session_data: dict) -> bytes:
         return "█" * filled + "░" * (10 - filled) + f"  {score}/10"
 
     summary_data = [["Dimension", "Score", "Visual"]]
-    for dim, val in avg_scores.items():
-        summary_data.append([dim, f"{val}/10", score_bar(val)])
+    if answered_scores:
+        for dim, val in avg_scores.items():
+            summary_data.append([dim, f"{val}/10", score_bar(val)])
+    else:
+        for dim in score_dimensions:
+            summary_data.append([dim, "N/A", "No answers scored"])
 
     t = Table(summary_data, colWidths=[55 * mm, 25 * mm, 80 * mm])
     t.setStyle(TableStyle([
@@ -410,43 +439,49 @@ def generate_report(session_data: dict) -> bytes:
         block = []
         block.append(Paragraph(f"<b>Q{i}:</b> {q}", body_style))
         block.append(Spacer(1, 3))
-        ans_text = a if len(a) <= 300 else a[:300] + "..."
-        block.append(Paragraph(f"<i>Answer:</i> {ans_text}", tip_style))
-        block.append(Spacer(1, 4))
+        if a == SKIPPED_ANSWER:
+            block.append(Paragraph("<i>Status:</i> Skipped (not included in scores).", tip_style))
+        else:
+            ans_text = a if len(a) <= 300 else a[:300] + "..."
+            block.append(Paragraph(f"<i>Answer:</i> {ans_text}", tip_style))
+            block.append(Spacer(1, 4))
 
-        scores_row = [
-            ["Relevance", "Clarity", "Tech Accuracy", "Confidence", "Overall"],
-            [f"{s.get('relevance',0)}/10", f"{s.get('clarity',0)}/10",
-             f"{s.get('technical_accuracy',0)}/10", f"{s.get('confidence',0)}/10",
-             f"{s.get('overall',0)}/10"],
-        ]
-        mini_t = Table(scores_row, colWidths=[32 * mm] * 5)
-        mini_t.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8e8f4")),
-            ("FONTSIZE", (0, 0), (-1, -1), 8),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#bbbbcc")),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ]))
-        block.append(mini_t)
-        block.append(Spacer(1, 4))
-        block.append(Paragraph(f"<b>Feedback:</b> {s.get('feedback','')}", body_style))
-        block.append(Spacer(1, 3))
+            scores_row = [
+                ["Relevance", "Clarity", "Tech Accuracy", "Confidence", "Overall"],
+                [f"{s.get('relevance',0)}/10", f"{s.get('clarity',0)}/10",
+                 f"{s.get('technical_accuracy',0)}/10", f"{s.get('confidence',0)}/10",
+                 f"{s.get('overall',0)}/10"],
+            ]
+            mini_t = Table(scores_row, colWidths=[32 * mm] * 5)
+            mini_t.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8e8f4")),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#bbbbcc")),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            block.append(mini_t)
+            block.append(Spacer(1, 4))
+            block.append(Paragraph(f"<b>Feedback:</b> {s.get('feedback','')}", body_style))
+            block.append(Spacer(1, 3))
 
-        tips = s.get("improvement_tips", [])
-        if tips:
-            block.append(Paragraph("<b>Improvement Tips:</b>", body_style))
-            for tip in tips:
-                block.append(Paragraph(f"• {tip}", tip_style))
+            tips = s.get("improvement_tips", [])
+            if tips:
+                block.append(Paragraph("<b>Improvement Tips:</b>", body_style))
+                for tip in tips:
+                    block.append(Paragraph(f"• {tip}", tip_style))
 
         block.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#dddddd"),
                                  spaceAfter=8, spaceBefore=8))
         elements.append(KeepTogether(block))
 
-    overall = avg_scores.get("Overall", 0)
-    if overall >= 7.5:
+    overall = avg_scores.get("Overall")
+    if overall is None:
+        verdict = "No answers were scored, so a performance verdict is unavailable."
+        verdict_color = "#555555"
+    elif overall >= 7.5:
         verdict = "Strong Candidate — You demonstrated solid knowledge. Focus on depth in weak areas."
         verdict_color = "#1a7a1a"
     elif overall >= 5:
@@ -621,7 +656,7 @@ elif st.session_state.stage == "interview":
                 st.rerun()
 
     if skip:
-        st.session_state.answers.append("(skipped)")
+        st.session_state.answers.append(SKIPPED_ANSWER)
         st.session_state.scores.append({
             "relevance": 0, "clarity": 0, "technical_accuracy": 0, "confidence": 0,
             "overall": 0, "feedback": "Question skipped.", "improvement_tips": []
@@ -637,9 +672,18 @@ elif st.session_state.stage == "interview":
 
 elif st.session_state.stage == "summary":
     scores = st.session_state.scores
-    avg = round(sum(s["overall"] for s in scores) / len(scores), 2) if scores else 0
+    answered_responses, skipped_count = split_session_responses(
+        st.session_state.questions, st.session_state.answers, scores
+    )
+    answered_scores = [response[3] for response in answered_responses]
+    avg = (
+        round(sum(s["overall"] for s in answered_scores) / len(answered_scores), 2)
+        if answered_scores else None
+    )
 
-    if avg >= 7.5:
+    if avg is None:
+        verdict, vcolor = "No answers were scored. All questions were skipped.", "var(--muted)"
+    elif avg >= 7.5:
         verdict, vcolor = "Strong Candidate — solid knowledge across the board. Push for depth in your weaker spots.", "var(--teal)"
     elif avg >= 5:
         verdict, vcolor = "Promising — good foundation with room to grow. Revisit the flagged topics before your next interview.", "var(--amber)"
@@ -652,11 +696,12 @@ elif st.session_state.stage == "summary":
     </div>
     """, unsafe_allow_html=True)
 
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3, c4 = st.columns(4)
     for col, label, value in [
         (c1, "Role", st.session_state.role),
-        (c2, "Questions Answered", len(scores)),
-        (c3, "Average Score", f"{avg}/10"),
+        (c2, "Questions Answered", len(answered_responses)),
+        (c3, "Skipped", skipped_count),
+        (c4, "Average Score", f"{avg}/10" if avg is not None else "N/A"),
     ]:
         col.markdown(f"""
         <div class="metric-card">
@@ -669,17 +714,20 @@ elif st.session_state.stage == "summary":
 
     for i, (q, a, s) in enumerate(zip(st.session_state.questions, st.session_state.answers, scores), 1):
         with st.expander(f"Q{i}: {q}"):
-            st.markdown(f"**Your answer:** {a}")
-            render_score_bar("Relevance", s['relevance'], "var(--coral)")
-            render_score_bar("Clarity", s['clarity'], "var(--teal)")
-            render_score_bar("Technical Accuracy", s['technical_accuracy'], "var(--amber)")
-            render_score_bar("Confidence", s['confidence'], "var(--coral)")
-            st.write(f"**Feedback:** {s.get('feedback', '')}")
-            tips = s.get("improvement_tips", [])
-            if tips:
-                st.write("**Improvement tips:**")
-                for tip in tips:
-                    st.write(f"- {tip}")
+            if a == SKIPPED_ANSWER:
+                st.info("Skipped — not included in the score.")
+            else:
+                st.markdown(f"**Your answer:** {a}")
+                render_score_bar("Relevance", s['relevance'], "var(--coral)")
+                render_score_bar("Clarity", s['clarity'], "var(--teal)")
+                render_score_bar("Technical Accuracy", s['technical_accuracy'], "var(--amber)")
+                render_score_bar("Confidence", s['confidence'], "var(--coral')")
+                st.write(f"**Feedback:** {s.get('feedback', '')}")
+                tips = s.get("improvement_tips", [])
+                if tips:
+                    st.write("**Improvement tips:**")
+                    for tip in tips:
+                        st.write(f"- {tip}")
 
     session_data = {
         "role": st.session_state.role,
